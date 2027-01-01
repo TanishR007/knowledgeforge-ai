@@ -1,0 +1,15 @@
+fastapi
+uvicorn[standard]
+pydantic 
+python-dotenv
+pypdf 
+httpx
+python-multipart
+langchain
+langchain-community
+langchain-core
+langchain-text-splitters
+google-genai
+qdrant-client
+langchain-groq
+langgraph

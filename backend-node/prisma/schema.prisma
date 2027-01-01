@@ -1,0 +1,179 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserRole {
+  USER
+  ADMIN
+}
+
+enum DocumentStatus {
+  UPLOADED
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+enum MessageRole {
+  USER
+  ASSISTANT
+}
+
+enum ExecutionStatus {
+  RUNNING
+  SUCCESS
+  FAILED
+}
+
+enum FeedbackRating {
+  POSITIVE
+  NEGATIVE
+}
+
+model User {
+  id              String          @id @default(uuid())
+  name            String
+  email           String          @unique
+  passwordHash    String
+  role            UserRole        @default(USER)
+
+  knowledgeBases  KnowledgeBase[]
+  conversations   Conversation[]
+  refreshTokens   RefreshToken[]
+
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  @@index([email])
+}
+
+model RefreshToken {
+  id          String    @id @default(uuid())
+  userId      String
+  tokenHash   String    @unique
+  expiresAt   DateTime
+  revokedAt   DateTime?
+
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  createdAt   DateTime  @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model KnowledgeBase {
+  id            String          @id @default(uuid())
+  userId        String
+  name          String
+  description   String?
+
+  user          User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  documents     Document[]
+  conversations Conversation[]
+
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+
+  @@index([userId])
+  @@unique([userId, name])
+}
+
+model Document {
+  id               String         @id @default(uuid())
+  knowledgeBaseId  String
+  originalName     String
+  storedName       String
+  mimeType         String
+  fileSize         BigInt
+  storagePath      String
+  processingStatus DocumentStatus @default(UPLOADED)
+  chunkCount       Int            @default(0)
+  errorMessage     String?
+
+  knowledgeBase    KnowledgeBase  @relation(fields: [knowledgeBaseId], references: [id], onDelete: Cascade)
+
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+
+  @@index([knowledgeBaseId])
+  @@index([processingStatus])
+}
+
+model Conversation {
+  id                    String         @id @default(uuid())
+  userId                String
+  knowledgeBaseId       String
+  title                 String?
+  summary               String?
+  summaryMessageCount   Int            @default(0)
+
+  user                  User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  knowledgeBase         KnowledgeBase  @relation(fields: [knowledgeBaseId], references: [id], onDelete: Cascade)
+
+  messages              Message[]
+  agentExecutions       AgentExecution[]
+
+  createdAt             DateTime       @default(now())
+  updatedAt             DateTime       @updatedAt
+
+  @@index([userId])
+  @@index([knowledgeBaseId])
+  @@index([userId, updatedAt])
+}
+
+model Message {
+  id              String           @id @default(uuid())
+  conversationId  String
+  role            MessageRole
+  content         String
+  tokenCount      Int?
+
+  conversation    Conversation     @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  agentExecution  AgentExecution?
+  feedback        Feedback?
+
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  @@index([conversationId, createdAt])
+}
+
+model AgentExecution {
+  id                  String           @id @default(uuid())
+  conversationId      String
+  messageId           String?          @unique
+  status              ExecutionStatus  @default(RUNNING)
+  toolsUsed           Json?
+  retrievedChunkCount Int              @default(0)
+  inputTokens         Int?
+  outputTokens        Int?
+  latencyMs           Int?
+  errorMessage        String?
+
+  conversation        Conversation     @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  message             Message?         @relation(fields: [messageId], references: [id], onDelete: SetNull)
+
+  createdAt            DateTime         @default(now())
+  completedAt          DateTime?
+
+  @@index([conversationId, createdAt])
+  @@index([status])
+}
+
+model Feedback {
+  id          String         @id @default(uuid())
+  messageId   String         @unique
+  rating      FeedbackRating
+  comment     String?
+
+  message     Message        @relation(fields: [messageId], references: [id], onDelete: Cascade)
+
+  createdAt   DateTime       @default(now())
+}
